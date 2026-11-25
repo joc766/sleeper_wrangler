@@ -386,6 +386,11 @@ const handleEventMessage = (event) => {
 
     const entries = Object.entries(update.projections);
     const avatars = update.avatars ?? {};
+    const teamNames = update.team_names ?? {};
+    if (teamNames === null || typeof teamNames !== "object" || Array.isArray(teamNames)
+      || Object.values(teamNames).some((name) => name !== null && typeof name !== "string")) {
+      throw new Error("Invalid team names");
+    }
     const currentScores = update.current_scores ?? {};
     const weeklyProjections = update.weekly_projections ?? {};
     const incomplete = update.incomplete ?? {};
@@ -464,7 +469,11 @@ const handleEventMessage = (event) => {
       avatarSlot.setAttribute("aria-hidden", "true");
       const name = document.createElement("h3");
       name.className = "manager-name";
-      name.textContent = username;
+      const teamName = teamNames[username]?.trim();
+      name.textContent = teamName || username;
+      const handle = document.createElement("span");
+      handle.className = "manager-username";
+      handle.textContent = `@${username}`;
       name.append(live);
 
       if (incomplete[username] === true) {
@@ -564,7 +573,7 @@ const handleEventMessage = (event) => {
       identity.append(percentage);
       managerHeader.append(identity, projectedPoints);
       probability.append(managerHeader, bar);
-      cell.append(probability, name);
+      cell.append(probability, name, handle);
       if (remainingCount > 0) cell.append(remaining);
       managerMain.append(cell);
       const surface = document.createElement("div");

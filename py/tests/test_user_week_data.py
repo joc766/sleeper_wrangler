@@ -19,6 +19,13 @@ def starter(player_id, status):
 
 
 class InjuryMetadataTests(unittest.TestCase):
+    def test_team_name_comes_from_roster(self):
+        data = create_user_week_data(
+            {"manager": [starter("player", None)._replace(team_name="Sunday Scaries")]},
+            {"CHI": 0.0},
+        )["manager"]
+        self.assertEqual(data.team_name, "Sunday Scaries")
+
     def test_yet_to_play_excludes_out_and_bye_week_players(self):
         players = [
             starter("healthy", None),

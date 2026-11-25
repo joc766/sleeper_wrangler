@@ -69,6 +69,9 @@ def main():
     projection_data = {
         "projections": loser_probs,
         "avatars": avatars,
+        "team_names": {
+            username: data.team_name for username, data in user_week_data.items()
+        },
         "current_scores": current_scores,
         "weekly_projections": weekly_projections,
         "active_starters": active_starters,

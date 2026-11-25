@@ -31,6 +31,7 @@ class Player(NamedTuple):
     curr_pts: float
     proj_pts_no_tds: float | None
     td_stats: dict[str, float]
+    team_name: str | None = None
 
 
 class UserWeekData(NamedTuple):
@@ -41,6 +42,7 @@ class UserWeekData(NamedTuple):
     yet_to_play: int
     yet_to_play_positions: list[str]
     injured_starters: dict[str, str]
+    team_name: str | None
 
 
 class SimulationMode(StrEnum):
@@ -84,6 +86,7 @@ def get_team_rosters_and_players_enhanced(
                         td_stats=json.loads(row["TDStats"])
                         if row["TDStats"] is not None
                         else {},
+                        team_name=row["TeamName"],
                     )
                 )
 
@@ -300,6 +303,7 @@ def create_user_week_data(
                 and completion_by_team.get(p.team_abbr) is not None
                 and 0.0 < completion_by_team[p.team_abbr] < 1.0
             },
+            starters[0].team_name,
         )
         for username, starters in starters_by_username.items()
     }

@@ -1,6 +1,18 @@
 {
     "label": "Week 10 — Mock injuries (illustrative)",
     "update": {
+        "team_names": {
+            "sammyteeg": "Sunday Scaries",
+            "chinodechat": "Fourth and Long",
+            "patrickfrith": "End Zone Enthusiasts",
+            "tharmon11": "Olave Oil",
+            "mslabe": "Gridiron Grinders",
+            "jamirzepecki": "The Waiver Wire",
+            "cdevol": "No Punt Intended",
+            "joc766": "Achilles’ Heels",
+            "sternowins": "Red Zone Regulars",
+            "schuler17": "Last Place Legends"
+        },
         "projections": {
             "mslabe": 2,
             "sternowins": 3,
