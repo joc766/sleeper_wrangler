@@ -516,7 +516,6 @@ h1 {
         ),
         linear-gradient(#ffe096, #f5b83e 55%, #e99b24);
     box-shadow: inset 0 -12px 24px rgba(170, 91, 0, 0.1);
-    animation: beer-fill 3.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .beer-liquid::before,
@@ -533,9 +532,6 @@ h1 {
     height: 2.5rem;
     background: #fff1ce;
     box-shadow: 0 5px 10px rgba(167, 100, 15, 0.1);
-    animation:
-        beer-sway 3s ease-in-out infinite alternate,
-        beer-foam-settle 5s ease-out both;
 }
 
 .beer-liquid::after {
@@ -546,9 +542,6 @@ h1 {
         radial-gradient(circle at 65% 75%, #f3e4c4 0 3px, transparent 4px),
         radial-gradient(circle at 80% 60%, #f3e4c4 0 2px, transparent 3px),
         #fffaf0;
-    animation:
-        beer-sway 3s ease-in-out infinite alternate-reverse,
-        beer-foam-settle 5s ease-out both;
 }
 
 .beer-bubbles {
@@ -562,7 +555,6 @@ h1 {
         radial-gradient(circle at 74% 65%, #fff5cf 0 3px, transparent 4px),
         radial-gradient(circle at 88% 35%, #fff5cf 0 2px, transparent 3px),
         radial-gradient(circle at 94% 80%, #fff5cf 0 4px, transparent 5px);
-    animation: beer-bubbles 3s linear infinite;
 }
 
 :root[data-theme="dark"] .loser-card::before {
@@ -629,15 +621,6 @@ h1 {
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .beer-liquid,
-    .beer-liquid::before,
-    .beer-liquid::after,
-    .beer-bubbles {
-        animation: none;
-    }
-}
-
 .loser-label {
     color: #69410e;
     font-size: 0.75rem;
@@ -676,7 +659,27 @@ h1 {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .loser-name {
+    .loser-card.is-animated .beer-liquid {
+        animation: beer-fill 3.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .loser-card.is-animated .beer-liquid::before {
+        animation:
+            beer-sway 3s ease-in-out infinite alternate,
+            beer-foam-settle 5s ease-out both;
+    }
+
+    .loser-card.is-animated .beer-liquid::after {
+        animation:
+            beer-sway 3s ease-in-out infinite alternate-reverse,
+            beer-foam-settle 5s ease-out both;
+    }
+
+    .loser-card.is-animated .beer-bubbles {
+        animation: beer-bubbles 3s linear infinite;
+    }
+
+    .loser-card.is-animated .loser-name {
         /* Begin as the 3.6s pour reaches the center of the glass. */
         animation: loser-name-reveal 1.2s ease-out 0.6s both;
     }

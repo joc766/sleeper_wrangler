@@ -64,6 +64,19 @@ const loserLabel = document.getElementById("loser-label");
 const loserHistory = document.getElementById("loser-history");
 const loserLossNumber = document.getElementById("loser-loss-number");
 const loserLastLoss = document.getElementById("loser-last-loss");
+let beerPourShown = false;
+const beerPourObserver = new MutationObserver(() => {
+  if (trackerView.hidden || loserCard.hidden) {
+    loserCard.classList.remove("is-animated");
+    if (beerPourShown) beerPourObserver.disconnect();
+  } else if (!beerPourShown) {
+    beerPourShown = true;
+    loserCard.classList.add("is-animated");
+  }
+});
+for (const element of [trackerView, loserCard]) {
+  beerPourObserver.observe(element, { attributes: true, attributeFilter: ["hidden"] });
+}
 let historyKey = null;
 let historyRequest;
 let latestUpdateTime = "";
