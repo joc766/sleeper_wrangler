@@ -4,6 +4,7 @@ import week10Fixture from "./fixtures/week-10-2026.json";
 import week10LoserFixture from "./fixtures/week-10-loser.json";
 import week10PregameFixture from "./fixtures/week-10-pregame.json";
 import week10InjuriesFixture from "./fixtures/week-10-injuries.json";
+import { fixtureParam, loadLossRecords, mockMode } from "./loss-records.js";
 
 const connection = document.getElementById("connection");
 const connectionMeta = document.querySelector(".connection-meta");
@@ -67,10 +68,7 @@ let historyKey = null;
 let historyRequest;
 let latestUpdateTime = "";
 const fixtures = { "week-10-2026": week10Fixture , "week-10-loser": week10LoserFixture, "week-10-pregame": week10PregameFixture, "week-10-injuries": week10InjuriesFixture };
-const searchParams = new URLSearchParams(location.search);
-const fixtureParam = searchParams.get("fixture");
-const mockMode = import.meta.env.DEV && (searchParams.get("mock") === "1" || fixtureParam !== null);
-const selectedFixture = fixtures[fixtureParam] ? fixtureParam : Object.keys(fixtures)[0];
+const selectedFixture = Object.hasOwn(fixtures, fixtureParam) ? fixtureParam : "week-10-2026";
 const events = mockMode ? null : new EventSource("/events");
 let hasResults = false;
 let activeStarters = {};
@@ -284,10 +282,7 @@ async function updateLoserHistory(username, season, week) {
   const request = new AbortController();
   historyRequest = request;
   try {
-    const response = await fetch("/loserCounts", { signal: request.signal });
-    if (!response.ok) throw new Error("Could not fetch loss history");
-    const records = (await response.json()) ?? [];
-    if (!Array.isArray(records)) throw new Error("Invalid loss history");
+    const records = await loadLossRecords({ signal: request.signal });
     const history = lossHistory(records, username, Number(season), week);
     if (request.signal.aborted || historyKey !== key) return;
     loserLossNumber.textContent = history.number;
@@ -469,11 +464,8 @@ const handleEventMessage = (event) => {
       avatarSlot.setAttribute("aria-hidden", "true");
       const name = document.createElement("h3");
       name.className = "manager-name";
-      const teamName = teamNames[username]?.trim();
+      const teamName = mockMode ? "" : teamNames[username]?.trim();
       name.textContent = teamName || username;
-      const handle = document.createElement("span");
-      handle.className = "manager-username";
-      handle.textContent = `@${username}`;
       name.append(live);
 
       if (incomplete[username] === true) {
@@ -573,7 +565,13 @@ const handleEventMessage = (event) => {
       identity.append(percentage);
       managerHeader.append(identity, projectedPoints);
       probability.append(managerHeader, bar);
-      cell.append(probability, name, handle);
+      cell.append(probability, name);
+      if (!mockMode) {
+        const handle = document.createElement("span");
+        handle.className = "manager-username";
+        handle.textContent = `@${username}`;
+        cell.append(handle);
+      }
       if (remainingCount > 0) cell.append(remaining);
       managerMain.append(cell);
       const surface = document.createElement("div");

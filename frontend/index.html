@@ -77,17 +77,17 @@
             </section>
             </div>
             <div id="history-view" hidden>
-                <header class="page-header">
-                    <div class="week-row">
-                        <h2 id="chart-week" class="week-number" aria-live="polite"></h2>
-                    </div>
-                </header>
                 <p id="chart-notice" role="status">Loading loser counts…</p>
-                <section id="chart-results" aria-label="Loser statistics chart" hidden>
+                <section id="chart-results" class="manager-surface chart-card" aria-labelledby="chart-title" hidden>
+                    <header class="chart-header">
+                        <h2 id="chart-title">All-time beer chugs</h2>
+                        <p id="chart-week" class="week-number" aria-live="polite"></p>
+                    </header>
+                    <ul id="chart-seasons" class="chart-seasons" role="list" aria-label="Seasons"></ul>
                     <div class="counts-plot">
-                        <canvas id="losses-chart" role="img" aria-label="Total losses per player, split by season"></canvas>
+                        <canvas id="losses-chart" role="img" aria-label="Total losses per team, split by season"></canvas>
                     </div>
-                    <ul id="chart-users" class="visually-hidden"></ul>
+                    <ul id="chart-users" class="visually-hidden" aria-label="Loss totals and weeks by team"></ul>
                 </section>
             </div>
             <noscript

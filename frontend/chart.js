@@ -1,52 +1,36 @@
-import Chart from "chart.js/auto";
+import Chart, { Tooltip } from "chart.js/auto";
+import { color, toFont } from "chart.js/helpers";
+import { loadLossRecords, mockMode } from "./loss-records.js";
+
+Tooltip.positioners.segmentEdge = function (items) {
+  const segment = items[0]?.element;
+  if (!segment) return false;
+  const { x, y } = segment.getCenterPoint();
+  const halfHeight = segment.height / 2;
+  // Leave room for the three-line tooltip and its caret before choosing below.
+  const fitsBelow = this.chart.height - (y + halfHeight) >= 76;
+  return {
+    x,
+    y: fitsBelow ? y + halfHeight : y - halfHeight,
+    yAlign: fitsBelow ? "top" : "bottom",
+  };
+};
 
 const notice = document.getElementById("chart-notice");
 const results = document.getElementById("chart-results");
 const users = document.getElementById("chart-users");
+const legend = document.getElementById("chart-seasons");
+const canvas = document.getElementById("losses-chart");
 let chart;
+let historyEntries = [];
+let teamNames = {};
 let loading = false;
 let successfulWeekKey = null;
 let currentWeekKey = null;
 let historyViewActive = false;
 let trackerScrollTop = 0;
-let heightMeasurementFrame;
-
-function measureTrackerHeight() {
-  const tracker = document.getElementById("users");
-  const content = document.querySelector(".view-content");
-  const rows = [...tracker.children].slice(0, 10);
-  if (!rows.length) return;
-
-  // Always size the chart against a full ten-team table, not the current results.
-  const styles = getComputedStyle(content);
-  const availableWidth = content.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
-  const maxWidth = parseFloat(getComputedStyle(document.getElementById("projections-view")).maxWidth);
-  const probe = tracker.cloneNode(false);
-  probe.removeAttribute("id");
-  probe.removeAttribute("hidden");
-  probe.classList.add("tracker-height-probe");
-  probe.style.width = `${Math.min(availableWidth, maxWidth || availableWidth)}px`;
-  probe.setAttribute("aria-hidden", "true");
-  for (let index = 0; index < 10; index++) {
-    const row = rows[index % rows.length];
-    const copy = row.cloneNode(true);
-    copy.querySelector(".active-player-list")?.remove();
-    copy.removeAttribute("id");
-    for (const element of copy.querySelectorAll("[id]")) element.removeAttribute("id");
-    probe.append(copy);
-  }
-  document.body.append(probe);
-  // Include ten collapsed rows and the leaderboard's outer border, even when
-  // the live tracker has fewer managers or is hidden after a loser is decided.
-  const targetHeight = probe.getBoundingClientRect().height;
-  content.style.setProperty("--tracker-table-height", `${Math.ceil(targetHeight)}px`);
-  probe.remove();
-}
-
-function scheduleTrackerMeasurement() {
-  cancelAnimationFrame(heightMeasurementFrame);
-  heightMeasurementFrame = requestAnimationFrame(measureTrackerHeight);
-}
+let chartScrollTop = 0;
+const seasonColors = Array.from({ length: 6 }, (_, index) => `--chart-bar-${index + 1}`);
 
 function chartTheme() {
   const styles = getComputedStyle(document.documentElement);
@@ -54,8 +38,7 @@ function chartTheme() {
     text: styles.getPropertyValue("--text-strong").trim(),
     muted: styles.getPropertyValue("--text-muted").trim(),
     grid: styles.getPropertyValue("--divider").trim(),
-    bars: Array.from({ length: 6 }, (_, index) =>
-      styles.getPropertyValue(`--chart-bar-${index + 1}`).trim()),
+    bars: seasonColors.map((token) => styles.getPropertyValue(token).trim()),
   };
 }
 
@@ -65,15 +48,32 @@ function refreshChartTheme() {
   chart.options.color = theme.text;
   chart.options.scales.x.ticks.color = theme.muted;
   chart.options.scales.x.grid.color = theme.grid;
-  chart.options.scales.x.title.color = theme.muted;
   chart.options.scales.y.ticks.color = theme.text;
-  chart.options.plugins.legend.labels.color = theme.text;
   chart.data.datasets.forEach((dataset, index) => {
-    dataset.backgroundColor = theme.bars[index % theme.bars.length];
+    dataset.backgroundColor = glassBarFill(theme.bars[index % theme.bars.length]);
   });
   // Chart.js 4.4 keeps shared bar colors in "none" mode. Normal updates refresh
   // those colors; animation is already disabled in the chart configuration.
   chart.update();
+}
+
+function glassBarFill(base) {
+  const rim = color(base).mix(color("#fff"), 0.62).hexString();
+  const highlight = color(base).mix(color("#fff"), 0.83).hexString();
+  const shadow = color(base).mix(color("#111827"), 0.82).hexString();
+  return ({ chart, dataIndex }) => {
+    if (!chart.chartArea || dataIndex === undefined) return base;
+    const center = chart.scales.y.getPixelForValue(dataIndex);
+    const halfHeight = barThickness({ chart }) / 2;
+    const gradient = chart.ctx.createLinearGradient(
+      0, center - halfHeight, 0, center + halfHeight,
+    );
+    gradient.addColorStop(0, rim);
+    gradient.addColorStop(0.12, highlight);
+    gradient.addColorStop(0.55, base);
+    gradient.addColorStop(1, shadow);
+    return gradient;
+  };
 }
 
 let themeRefreshFrame;
@@ -87,6 +87,119 @@ window.addEventListener("pageshow", scheduleChartThemeRefresh);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) scheduleChartThemeRefresh();
 });
+document.fonts.ready.then(() => chart?.update());
+
+function displayName(username) {
+  return Object.hasOwn(teamNames, username) ? teamNames[username]?.trim() || username : username;
+}
+
+function renderLegend(seasons) {
+  const items = seasons.map((season, index) => {
+    const item = document.createElement("li");
+    const swatch = document.createElement("span");
+    swatch.className = "chart-season-swatch";
+    swatch.setAttribute("aria-hidden", "true");
+    swatch.style.setProperty("--season-color", `var(${seasonColors[index % seasonColors.length]})`);
+    item.append(swatch, season);
+    return item;
+  });
+  legend.replaceChildren(...items);
+}
+
+function lossCount(count) {
+  return `${count} ${count === 1 ? "loss" : "losses"}`;
+}
+
+function weekList(weeks) {
+  return `${weeks.length === 1 ? "Week" : "Weeks"} ${weeks.join(", ")}`;
+}
+
+function renderLossSummary(entries, names) {
+  const rows = entries.map(([username, player], index) => {
+    const row = document.createElement("li");
+    const name = names[index] === username ? username : `${names[index]} (@${username})`;
+    const seasons = Array.from(player.weeks, ([season, weeks]) =>
+      `${season}: ${lossCount(weeks.length)} (${weekList(weeks)})`);
+    row.textContent = `${name}: ${lossCount(player.total)} total. ${seasons.join("; ")}.`;
+    return row;
+  });
+  users.replaceChildren(...rows);
+}
+
+function isCompactChart(chart) {
+  return chart.width < 440;
+}
+
+function barThickness({ chart }) {
+  return isCompactChart(chart) ? 24 : 26;
+}
+
+function truncateLabel(ctx, label, maxWidth) {
+  if (ctx.measureText(label).width <= maxWidth) return label;
+  let prefix = "";
+  for (const character of label) {
+    if (ctx.measureText(`${prefix}${character}…`).width > maxWidth) break;
+    prefix += character;
+  }
+  return `${prefix}…`;
+}
+
+function fitTeamLabel(value) {
+  const label = this.getLabelForValue(value);
+  const maxWidth = Math.min(this.chart.width * 0.32, 160);
+  const ctx = this.ctx;
+  ctx.save();
+  ctx.font = toFont(this.options.ticks.font, this.chart.options.font).string;
+  let fitted = label;
+  if (ctx.measureText(label).width > maxWidth) {
+    const [firstWord, ...remaining] = label.split(/\s+/);
+    let line = firstWord;
+    while (remaining.length && ctx.measureText(`${line} ${remaining[0]}`).width <= maxWidth) {
+      line += ` ${remaining.shift()}`;
+    }
+    const lines = remaining.length ? [line, remaining.join(" ")] : [line];
+    fitted = lines.map((text) => truncateLabel(ctx, text, maxWidth));
+  }
+  ctx.restore();
+  return fitted;
+}
+
+function barLabels(totals) {
+  const font = "600 12px ui-monospace, Menlo, monospace";
+  const gap = 6;
+  return {
+    id: "bar-labels",
+    beforeLayout(chart) {
+      const { ctx, options } = chart;
+      ctx.save();
+      ctx.font = font;
+      options.layout.padding.right = Math.ceil(ctx.measureText(String(totals[0])).width) + gap + 2;
+      options.layout.padding.top = isCompactChart(chart) ? 8 : 0;
+      ctx.restore();
+    },
+    afterDatasetsDraw(chart) {
+      const { ctx, scales: { x, y }, options, data } = chart;
+      ctx.save();
+      ctx.font = font;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = options.color;
+      totals.forEach((total, index) => {
+        ctx.fillText(String(total), x.getPixelForValue(total) + gap, y.getPixelForValue(index));
+      });
+      if (isCompactChart(chart)) {
+        const labelOffset = barThickness({ chart }) / 2 + 1;
+        ctx.font = toFont({ size: 11, weight: 600 }, options.font).string;
+        ctx.textBaseline = "bottom";
+        data.labels.forEach((label, index) => {
+          const top = y.getPixelForValue(index) - labelOffset;
+          ctx.fillText(truncateLabel(ctx, label, x.width), x.left, top);
+        });
+      }
+      ctx.restore();
+    },
+  };
+}
 
 async function loadCounts(force = false) {
   if (!currentWeekKey) {
@@ -102,10 +215,7 @@ async function loadCounts(force = false) {
   const requestedWeekKey = currentWeekKey;
   loading = true;
   try {
-    const response = await fetch("/loserCounts");
-    if (!response.ok) throw new Error("Could not fetch loser counts");
-    const records = (await response.json()) ?? [];
-    if (!Array.isArray(records)) throw new Error("Invalid loser records");
+    const records = await loadLossRecords();
 
     const counts = new Map();
     const seasons = new Set();
@@ -119,14 +229,13 @@ async function loadCounts(force = false) {
       }
       const season = String(record.Season ?? "");
       if (!/^\d{4}$/.test(season)) throw new Error("Invalid season");
+      if (!Number.isInteger(record.Week) || record.Week < 1) throw new Error("Invalid week");
       seasons.add(season);
       const player = counts.get(record.Username) ?? {
         total: 0,
-        seasons: new Map(),
         weeks: new Map(),
       };
       player.total += 1;
-      player.seasons.set(season, (player.seasons.get(season) ?? 0) + 1);
       const weeks = player.weeks.get(season) ?? [];
       weeks.push(record.Week);
       player.weeks.set(season, weeks);
@@ -144,101 +253,102 @@ async function loadCounts(force = false) {
       return;
     }
 
-    const orderedSeasons = [...seasons].sort((a, b) => Number(a) - Number(b));
+    const orderedSeasons = [...seasons].sort();
     const latestSeason = orderedSeasons.at(-1);
     const latestWeek = Math.max(
       ...records
         .filter((record) => String(record.Season) === latestSeason)
         .map((record) => record.Week),
     );
-    document.getElementById("chart-week").textContent =
-      `Through Week ${latestWeek}`;
     for (const [, player] of entries) {
+      const playerSeasons = [...player.weeks.keys()].sort();
+      player.lastSeason = playerSeasons.at(-1);
+      player.weeks = new Map(playerSeasons.map((season) => [season, player.weeks.get(season)]));
       for (const weeks of player.weeks.values()) weeks.sort((a, b) => a - b);
     }
-    const colors = chartTheme().bars;
-    const rows = document.createDocumentFragment();
-    for (const [username, player] of entries) {
-      const row = document.createElement("li");
-      row.textContent = `${username}: ${player.total} total losses. ${orderedSeasons.map((season) => `${season}: ${player.seasons.get(season) ?? 0} losses${player.weeks.has(season) ? ` (weeks ${player.weeks.get(season).join(", ")})` : ""}`).join("; ")}.`;
-      rows.append(row);
-    }
-    users.replaceChildren(rows);
-    // summary.textContent = `${records.length} recorded losing ${records.length === 1 ? "week" : "weeks"} · ${entries.length} ${entries.length === 1 ? "manager" : "managers"}`;
-    const canvas = document.getElementById("losses-chart");
+    const theme = chartTheme();
+    const fontFamily = getComputedStyle(document.body).fontFamily;
+    const names = entries.map(([username]) => displayName(username));
+    const totals = entries.map(([, player]) => player.total);
+    document.getElementById("chart-week").textContent = `Through Week ${latestWeek} · ${latestSeason}`;
+    canvas.parentElement.style.setProperty("--chart-rows", entries.length);
+    renderLegend(orderedSeasons);
+    renderLossSummary(entries, names);
     chart?.destroy();
-    const compactLegend = window.matchMedia("(max-width: 40rem)").matches;
+    results.hidden = false;
     chart = new Chart(canvas, {
       type: "bar",
       data: {
-        labels: entries.map(([name, player]) => `${name} (${player.total})`),
+        labels: names,
         datasets: orderedSeasons.map((season, index) => ({
           label: season,
-          data: entries.map(([, player]) => player.seasons.get(season) ?? 0),
-          backgroundColor: colors[index % colors.length],
-          maxBarThickness: 28,
+          data: entries.map(([, player]) => player.weeks.get(season)?.length ?? null),
+          backgroundColor: glassBarFill(theme.bars[index % theme.bars.length]),
+          barThickness,
+          borderRadius: ({ dataIndex }) =>
+            entries[dataIndex]?.[1].lastSeason === season ? { topRight: 4, bottomRight: 4 } : 0,
+          inflateAmount: 0,
         })),
       },
+      plugins: [barLabels(totals)],
       options: {
         indexAxis: "y",
         responsive: true,
         maintainAspectRatio: false,
-        color: chartTheme().text,
-        font: { family: getComputedStyle(document.body).fontFamily },
+        color: theme.text,
+        font: { family: fontFamily },
         animation: false,
+        layout: { padding: { right: 0 } },
         scales: {
           x: {
             stacked: true,
             beginAtZero: true,
-            // max: Math.ceil(entries[0][1].total * 1.2),
-            max: entries[0][1].total,
-            ticks: { precision: 0, color: chartTheme().muted },
-            grid: { color: chartTheme().grid },
-            title: { display: true, text: "Total losses", color: chartTheme().muted },
+            // Adjacent fills share a device-pixel boundary instead of antialiasing separately.
+            alignToPixels: true,
+            max: totals[0],
+            ticks: { precision: 0, maxTicksLimit: 6, color: theme.muted },
+            grid: { color: theme.grid, drawTicks: false },
+            border: { display: false },
           },
           y: {
             stacked: true,
             grid: { display: false },
+            border: { display: false },
             ticks: {
-              color: chartTheme().text,
+              display: ({ chart }) => !isCompactChart(chart),
+              color: theme.text,
               autoSkip: false,
-              font: { size: compactLegend ? 10 : 12 },
+              padding: 8,
+              font: { size: 12, weight: 600 },
+              callback: fitTeamLabel,
             },
           },
         },
         plugins: {
-          legend: {
-            position: "bottom",
-            onClick: () => {},
-            labels: {
-              color: chartTheme().text,
-              boxWidth: compactLegend ? 12 : 40,
-              boxHeight: compactLegend ? 10 : 12,
-              padding: compactLegend ? 6 : 10,
-              font: { size: compactLegend ? 10 : 12 },
-            },
-          },
+          legend: { display: false },
           tooltip: {
+            position: "segmentEdge",
+            titleFont: { family: fontFamily, weight: 600 },
+            bodyFont: { family: fontFamily },
             callbacks: {
               title: ([context]) =>
-                `${entries[context.dataIndex][0]} — ${context.dataset.label}`,
-              label: (context) =>
-                `${context.parsed.x} ${context.parsed.x === 1 ? "loss" : "losses"}`,
-              afterLabel: (context) => {
-                const weeks =
-                  entries[context.dataIndex][1].weeks.get(
-                    context.dataset.label,
-                  ) ?? [];
-                return `${weeks.length === 1 ? "Week" : "Weeks"} ${weeks.join(", ")}`;
+                `${context.chart.data.labels[context.dataIndex]} — ${context.dataset.label}`,
+              labelColor: ({ datasetIndex }) => {
+                const { bars } = chartTheme();
+                const swatch = bars[datasetIndex % bars.length];
+                return { backgroundColor: swatch, borderColor: swatch };
               },
+              label: (context) => lossCount(context.parsed.x),
+              afterLabel: (context) =>
+                weekList(entries[context.dataIndex][1].weeks.get(context.dataset.label)),
             },
           },
         },
       },
     });
+    historyEntries = entries;
     successfulWeekKey = requestedWeekKey;
     notice.hidden = true;
-    results.hidden = false;
   } catch {
     if (!chart) results.hidden = true;
     notice.hidden = false;
@@ -274,7 +384,15 @@ function calculatedWeekKey(update) {
 
 function handleProjectionUpdate(update) {
   currentWeekKey = calculatedWeekKey(update);
-  scheduleTrackerMeasurement();
+  if (!mockMode) teamNames = update.team_names ?? {};
+  if (chart) {
+    const names = historyEntries.map(([username]) => displayName(username));
+    if (names.some((name, index) => name !== chart.data.labels[index])) {
+      chart.data.labels = names;
+      renderLossSummary(historyEntries, names);
+      chart.update();
+    }
+  }
   if (historyViewActive) loadCounts();
 }
 
@@ -290,16 +408,17 @@ const historyToggle = document.getElementById("history-toggle");
 function switchView(showHistory) {
   const wasHistoryActive = historyViewActive;
   const content = document.querySelector(".view-content");
-  if (showHistory && !wasHistoryActive) trackerScrollTop = content.scrollTop;
-  if (showHistory) measureTrackerHeight();
+  if (showHistory !== wasHistoryActive) {
+    if (wasHistoryActive) chartScrollTop = content.scrollTop;
+    else trackerScrollTop = content.scrollTop;
+  }
   historyViewActive = showHistory;
   const projectionsView = document.getElementById("projections-view");
   const historyView = document.getElementById("history-view");
   projectionsView.hidden = showHistory;
   historyView.hidden = !showHistory;
-  content.classList.toggle("is-chart", showHistory);
   if (showHistory !== wasHistoryActive) {
-    content.scrollTop = showHistory ? 0 : trackerScrollTop;
+    content.scrollTop = showHistory ? chartScrollTop : trackerScrollTop;
   }
   projectionsToggle.setAttribute("aria-pressed", String(!showHistory));
   historyToggle.setAttribute("aria-pressed", String(showHistory));
@@ -347,8 +466,6 @@ document.addEventListener("keydown", (event) => {
 });
 
 const views = document.querySelector("main");
-new ResizeObserver(scheduleTrackerMeasurement).observe(document.querySelector(".view-content"));
-document.fonts.ready.then(scheduleTrackerMeasurement);
 let touchStart;
 
 views.addEventListener(
