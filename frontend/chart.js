@@ -194,17 +194,13 @@ function barLabels(totals) {
   };
 }
 
-async function loadCounts(force = false) {
+async function loadCounts() {
   if (!currentWeekKey) {
     notice.hidden = false;
     notice.textContent = "Waiting for the current week status…";
     return;
   }
-  if (
-    loading ||
-    (!force && currentWeekKey && successfulWeekKey === currentWeekKey)
-  )
-    return;
+  if (loading || successfulWeekKey === currentWeekKey) return;
   const requestedWeekKey = currentWeekKey;
   loading = true;
   try {
@@ -349,7 +345,6 @@ async function loadCounts(force = false) {
   } finally {
     loading = false;
     if (
-      historyViewActive &&
       currentWeekKey &&
       requestedWeekKey !== currentWeekKey &&
       successfulWeekKey !== currentWeekKey
@@ -374,8 +369,11 @@ function calculatedWeekKey(update) {
 }
 
 function handleProjectionUpdate(update) {
+  const previousWeekKey = currentWeekKey;
   currentWeekKey = calculatedWeekKey(update);
-  if (historyViewActive) loadCounts();
+  if (historyViewActive || (currentWeekKey && currentWeekKey !== previousWeekKey)) {
+    loadCounts();
+  }
 }
 
 document.addEventListener("projection-update", (event) =>
@@ -422,7 +420,7 @@ function switchView(showHistory) {
   if (showHistory) {
     chart?.resize();
     scheduleChartThemeRefresh();
-    loadCounts(!successfulWeekKey);
+    loadCounts();
   }
 }
 
