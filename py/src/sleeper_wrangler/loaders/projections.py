@@ -1,6 +1,8 @@
 import json
 import sqlite3
 
+from rich.progress import track
+
 from sleeper_wrangler.connect import sleeper_connect
 from sleeper_wrangler.db import (
     select_league_scoring_settings,
@@ -45,5 +47,5 @@ if __name__ == "__main__":
 
     # for season in ["2022", "2023", "2024", "2025", "2026"]:
     for season in ["2024", "2025", "2026"]:
-        for week in range(1, 19):
+        for week in track(range(1, 19), description=f"Loading {season}..."):
             load_projections(conn, season, week)
