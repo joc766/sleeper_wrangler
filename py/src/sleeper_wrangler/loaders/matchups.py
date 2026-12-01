@@ -2,7 +2,7 @@ import json
 import sqlite3
 from collections import defaultdict
 
-from sleeper_wrangler.db.league import select_league_season
+from sleeper_wrangler.db.league import select_league_json_settings, select_league_season
 from sleeper_wrangler.db.matchup import (
     InsertMatchupParms,
     InsertMatchupRosterParms,
@@ -14,9 +14,11 @@ from sleeper_wrangler.db.roster import select_rosters
 from sleeper_wrangler.sleeper_api import get_matchups
 
 
-# TODO: use League.JSONData.setings.playoff_week_start to calculate is_playoff
 def load_matchups(conn: sqlite3.Connection, league_id: str, week: int):
     season: str = select_league_season(conn, league_id)
+    settings = select_league_json_settings(conn, league_id)
+    playoff_start_week = settings["playoff_week_start"]
+    is_playoff = playoff_start_week > 0 and week >= playoff_start_week
     matchups: list[dict] = get_matchups(league_id, week)
 
     # Group matchups by matchup_id to create unique Matchup records
@@ -31,8 +33,8 @@ def load_matchups(conn: sqlite3.Connection, league_id: str, week: int):
             Season=season,
             Week=week,
             MatchupCode=matchup_id,
-            IsPlayoff=1 if week >= 15 else 0,
-            PlayoffRound=week - 14,
+            IsPlayoff=int(is_playoff),
+            PlayoffRound=week - playoff_start_week + 1 if is_playoff else None,
             JSONData=json.dumps(matchup_rosters),
         )
         for matchup_id, matchup_rosters in matchups_by_code.items()

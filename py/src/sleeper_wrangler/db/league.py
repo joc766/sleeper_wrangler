@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from typing import NamedTuple
 
@@ -67,6 +68,11 @@ def select_league_settings(conn: sqlite3.Connection, league_id: str):
     return conn.execute(
         "SELECT Settings FROM League WHERE LeagueID = ?", (league_id,)
     ).fetchone()["Settings"]
+
+
+def select_league_json_settings(conn: sqlite3.Connection, league_id: str):
+    league = select_league(conn, league_id)
+    return json.loads(league["JSONData"])["settings"]
 
 
 def select_league(conn: sqlite3.Connection, league_id: str):

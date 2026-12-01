@@ -9,7 +9,7 @@ from sleeper_wrangler.db.league import (
     create_league,
     create_master_league,
     select_league,
-    select_league_settings,
+    select_league_json_settings,
 )
 from sleeper_wrangler.loaders import (
     # calculate_season_stats,
@@ -84,9 +84,7 @@ def main():
 
                     load_rosters(conn, curr_league_id, include_team_avatars=curr_league_id == latest_league_id)
 
-                    league_settings = json.loads(
-                        select_league_settings(conn, curr_league_id)
-                    )
+                    league_settings = select_league_json_settings(conn, curr_league_id)
                     start_week: int = league_settings["start_week"]
                     playoff_start_week: int = league_settings["playoff_week_start"]
                     playoff_teams: int = league_settings["playoff_teams"]

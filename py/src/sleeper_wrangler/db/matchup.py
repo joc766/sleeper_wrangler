@@ -40,7 +40,7 @@ class Matchup(NamedTuple):
     Season: str
     Week: int
     MatchupCode: int
-    PlayoffRound: int
+    PlayoffRound: int | None
     IsPlayoff: int
     JSONData: str
 
@@ -55,6 +55,8 @@ def insert_matchups(conn: sqlite3.Connection, data: list[InsertMatchupParms]):
         VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (LeagueID, Season, Week, MatchupCode)
         DO UPDATE SET
+            IsPlayoff = excluded.IsPlayoff,
+            PlayoffRound = excluded.PlayoffRound,
             JSONData = excluded.JSONData;
     """
     with conn:
