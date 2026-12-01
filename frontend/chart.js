@@ -1,6 +1,6 @@
 import Chart, { Tooltip } from "chart.js/auto";
 import { color, toFont } from "chart.js/helpers";
-import { loadLossRecords, mockMode } from "./loss-records.js";
+import { loadLossRecords } from "./loss-records.js";
 
 Tooltip.positioners.segmentEdge = function (items) {
   const segment = items[0]?.element;
@@ -22,8 +22,6 @@ const users = document.getElementById("chart-users");
 const legend = document.getElementById("chart-seasons");
 const canvas = document.getElementById("losses-chart");
 let chart;
-let historyEntries = [];
-let teamNames = {};
 let loading = false;
 let successfulWeekKey = null;
 let currentWeekKey = null;
@@ -89,10 +87,6 @@ document.addEventListener("visibilitychange", () => {
 });
 document.fonts.ready.then(() => chart?.update());
 
-function displayName(username) {
-  return Object.hasOwn(teamNames, username) ? teamNames[username]?.trim() || username : username;
-}
-
 function renderLegend(seasons) {
   const items = seasons.map((season, index) => {
     const item = document.createElement("li");
@@ -114,13 +108,12 @@ function weekList(weeks) {
   return `${weeks.length === 1 ? "Week" : "Weeks"} ${weeks.join(", ")}`;
 }
 
-function renderLossSummary(entries, names) {
-  const rows = entries.map(([username, player], index) => {
+function renderLossSummary(entries) {
+  const rows = entries.map(([username, player]) => {
     const row = document.createElement("li");
-    const name = names[index] === username ? username : `${names[index]} (@${username})`;
     const seasons = Array.from(player.weeks, ([season, weeks]) =>
       `${season}: ${lossCount(weeks.length)} (${weekList(weeks)})`);
-    row.textContent = `${name}: ${lossCount(player.total)} total. ${seasons.join("; ")}.`;
+    row.textContent = `${username}: ${lossCount(player.total)} total. ${seasons.join("; ")}.`;
     return row;
   });
   users.replaceChildren(...rows);
@@ -268,18 +261,17 @@ async function loadCounts(force = false) {
     }
     const theme = chartTheme();
     const fontFamily = getComputedStyle(document.body).fontFamily;
-    const names = entries.map(([username]) => displayName(username));
     const totals = entries.map(([, player]) => player.total);
     document.getElementById("chart-week").textContent = `Through Week ${latestWeek} · ${latestSeason}`;
     canvas.parentElement.style.setProperty("--chart-rows", entries.length);
     renderLegend(orderedSeasons);
-    renderLossSummary(entries, names);
+    renderLossSummary(entries);
     chart?.destroy();
     results.hidden = false;
     chart = new Chart(canvas, {
       type: "bar",
       data: {
-        labels: names,
+        labels: entries.map(([username]) => username),
         datasets: orderedSeasons.map((season, index) => ({
           label: season,
           data: entries.map(([, player]) => player.weeks.get(season)?.length ?? null),
@@ -346,7 +338,6 @@ async function loadCounts(force = false) {
         },
       },
     });
-    historyEntries = entries;
     successfulWeekKey = requestedWeekKey;
     notice.hidden = true;
   } catch {
@@ -384,15 +375,6 @@ function calculatedWeekKey(update) {
 
 function handleProjectionUpdate(update) {
   currentWeekKey = calculatedWeekKey(update);
-  if (!mockMode) teamNames = update.team_names ?? {};
-  if (chart) {
-    const names = historyEntries.map(([username]) => displayName(username));
-    if (names.some((name, index) => name !== chart.data.labels[index])) {
-      chart.data.labels = names;
-      renderLossSummary(historyEntries, names);
-      chart.update();
-    }
-  }
   if (historyViewActive) loadCounts();
 }
 
