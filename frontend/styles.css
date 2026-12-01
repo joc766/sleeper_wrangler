@@ -484,10 +484,10 @@ h1 {
 .beer-glass {
     position: absolute;
     z-index: -1;
-    inset: -0.2rem 0 0;
+    inset: -0.2rem 0.375rem 0;
     overflow: hidden;
-    border-radius: 0.6rem 0.6rem 0 0;
-    /* Only a small rounded cap extends above the rim. */
+    /* Curve the foam cap into the rim and keep the pour inside the glass walls. */
+    border-radius: 0.75rem 0.75rem 0 0 / 0.2rem 0.2rem 0 0;
     clip-path: polygon(
         0 0,
         100% 0,
@@ -563,6 +563,27 @@ h1 {
         radial-gradient(circle at 88% 35%, #fff5cf 0 2px, transparent 3px),
         radial-gradient(circle at 94% 80%, #fff5cf 0 4px, transparent 5px);
     animation: beer-bubbles 3s linear infinite;
+}
+
+:root[data-theme="dark"] .loser-card::before {
+    opacity: 0.22;
+}
+
+:root[data-theme="dark"] .loser-card::after {
+    opacity: 0.38;
+}
+
+:root[data-theme="dark"] .beer-liquid::before {
+    background: linear-gradient(#ffe4ad, #f6ca7c);
+    box-shadow: 0 5px 10px rgb(61 33 12 / 14%);
+}
+
+:root[data-theme="dark"] .beer-liquid::after {
+    background:
+        radial-gradient(circle at 20% 70%, rgb(191 137 67 / 20%) 0 2px, transparent 3px),
+        radial-gradient(circle at 65% 75%, rgb(191 137 67 / 20%) 0 3px, transparent 4px),
+        radial-gradient(circle at 80% 60%, rgb(191 137 67 / 20%) 0 2px, transparent 3px),
+        linear-gradient(#fff7e5, #ffe7b6);
 }
 
 @keyframes beer-fill {
