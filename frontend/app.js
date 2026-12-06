@@ -138,6 +138,7 @@ function renderActivePlayers() {
     row.tabIndex = active ? 0 : -1;
     const live = row.querySelector(".manager-live");
     live.hidden = !active;
+    row.querySelector(".manager-footer").hidden = !active && row.querySelector(".yet-to-play").hidden;
     live.textContent = "LIVE";
     live.setAttribute("aria-label", `${playerIDs.length} ${playerIDs.length === 1 ? "player" : "players"} playing live. Activate row to toggle players.`);
     row.setAttribute("aria-expanded", String(active && expandedRows.has(username)));
@@ -503,7 +504,6 @@ const handleEventMessage = (event) => {
       name.className = "manager-name";
       const teamName = teamNames[username]?.trim();
       name.textContent = teamName || username;
-      name.append(live);
 
       if (incomplete[username] === true) {
         const warning = document.createElement("span");
@@ -584,6 +584,7 @@ const handleEventMessage = (event) => {
       const remaining = document.createElement("span");
       remaining.className = "yet-to-play";
       const remainingCount = yetToPlay[username] ?? 0;
+      remaining.hidden = remainingCount === 0;
       remaining.textContent = remainingCount > 0 ? `Yet to play (${remainingCount})` : "";
       const remainingPositions = update.yet_to_play_positions?.[username];
       if (remainingCount > 0 && Array.isArray(remainingPositions)
@@ -612,7 +613,11 @@ const handleEventMessage = (event) => {
       managerNames.className = "manager-names";
       managerNames.append(name, handle);
       identity.append(managerNames);
-      if (remainingCount > 0) cell.append(remaining);
+      const footer = document.createElement("div");
+      footer.className = "manager-footer";
+      footer.hidden = remainingCount === 0;
+      footer.append(remaining, live);
+      cell.append(footer);
       managerMain.append(cell);
       const surface = document.createElement("div");
       surface.className = "manager-surface";
