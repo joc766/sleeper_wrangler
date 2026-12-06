@@ -1,6 +1,7 @@
 import Chart, { Tooltip } from "chart.js/auto";
 import { color, toFont } from "chart.js/helpers";
 import { loadLossRecords } from "./loss-records.js";
+import { getScrollTop, scrollContentTo } from "./scroll.js";
 
 Tooltip.positioners.segmentEdge = function (items) {
   const segment = items[0]?.element;
@@ -17,6 +18,7 @@ Tooltip.positioners.segmentEdge = function (items) {
 };
 
 const notice = document.getElementById("chart-notice");
+const waitingMessage = document.getElementById("chart-waiting-message");
 const results = document.getElementById("chart-results");
 const users = document.getElementById("chart-users");
 const legend = document.getElementById("chart-seasons");
@@ -197,7 +199,7 @@ function barLabels(totals) {
 async function loadCounts() {
   if (!currentWeekKey) {
     notice.hidden = false;
-    notice.textContent = "Waiting for the current week status…";
+    waitingMessage.textContent = "Waiting for the current week status…";
     return;
   }
   if (loading || successfulWeekKey === currentWeekKey) return;
@@ -235,7 +237,7 @@ async function loadCounts() {
         b.total - a.total || nameA.localeCompare(nameB),
     );
     if (!entries.length) {
-      notice.textContent = "No loser records available yet.";
+      waitingMessage.textContent = "No loser records available yet.";
       notice.hidden = false;
       if (!chart) results.hidden = true;
       successfulWeekKey = requestedWeekKey;
@@ -339,7 +341,7 @@ async function loadCounts() {
   } catch {
     if (!chart) results.hidden = true;
     notice.hidden = false;
-    notice.textContent = chart
+    waitingMessage.textContent = chart
       ? "Could not refresh loser counts. Showing the last loaded chart."
       : "Could not load loser counts. Open the Chart tab to try again.";
   } finally {
@@ -387,10 +389,9 @@ const historyToggle = document.getElementById("history-toggle");
 
 function switchView(showHistory) {
   const wasHistoryActive = historyViewActive;
-  const content = document.querySelector(".view-content");
   if (showHistory !== wasHistoryActive) {
-    if (wasHistoryActive) chartScrollTop = content.scrollTop;
-    else trackerScrollTop = content.scrollTop;
+    if (wasHistoryActive) chartScrollTop = getScrollTop();
+    else trackerScrollTop = getScrollTop();
   }
   historyViewActive = showHistory;
   const projectionsView = document.getElementById("projections-view");
@@ -398,7 +399,7 @@ function switchView(showHistory) {
   projectionsView.hidden = showHistory;
   historyView.hidden = !showHistory;
   if (showHistory !== wasHistoryActive) {
-    content.scrollTop = showHistory ? chartScrollTop : trackerScrollTop;
+    scrollContentTo({ top: showHistory ? chartScrollTop : trackerScrollTop, behavior: "instant" });
   }
   projectionsToggle.setAttribute("aria-pressed", String(!showHistory));
   historyToggle.setAttribute("aria-pressed", String(showHistory));

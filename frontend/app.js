@@ -5,19 +5,47 @@ import week10LoserFixture from "./fixtures/week-10-loser.json";
 import week10PregameFixture from "./fixtures/week-10-pregame.json";
 import week10InjuriesFixture from "./fixtures/week-10-injuries.json";
 import { fixtureParam, loadLossRecords, mockMode } from "./loss-records.js";
+import { getScrollTop, scrollContentTo } from "./scroll.js";
+import { createLiveConnection } from "./live-connection.js";
+import { headerOffsets, syncHeaderLayout } from "./header-layout.js";
+import { watchStandaloneViewport } from "./standalone-viewport.js";
 
 const connection = document.getElementById("connection");
 const connectionMeta = document.querySelector(".connection-meta");
 const connectionTooltip = document.getElementById("connection-tooltip");
-const weekNumber = document.getElementById("week-number");
 const notice = document.getElementById("notice");
+const waitingMessage = document.getElementById("waiting-message");
+const reconnectButton = document.getElementById("reconnect");
+function showWaiting(state, message) {
+  notice.dataset.state = state;
+  waitingMessage.textContent = message;
+  notice.hidden = false;
+}
 const results = document.getElementById("results");
 const users = document.getElementById("users");
 const trackerScroller = document.querySelector(".view-content");
+trackerScroller.addEventListener("scroll", () => {
+  connectionMeta.classList.remove("is-open");
+  connectionMeta.classList.add("is-scroll-dismissed");
+  connection.setAttribute("aria-expanded", "false");
+  if (document.activeElement === connection) connection.blur();
+}, { passive: true });
+connectionMeta.addEventListener("pointerenter", () => {
+  connectionMeta.classList.remove("is-scroll-dismissed");
+});
+connection.addEventListener("focus", () => {
+  connectionMeta.classList.remove("is-scroll-dismissed");
+});
 const scrollToTop = document.getElementById("scroll-to-top");
 const trackerView = document.getElementById("projections-view");
+const siteMain = document.querySelector("main");
+const stickyHeader = document.querySelector(".sticky-header");
+const dataDivider = document.createElement("div");
+dataDivider.className = "data-divider";
+dataDivider.setAttribute("aria-hidden", "true");
+siteMain.append(dataDivider, scrollToTop);
 const updateScrollToTop = () => {
-  scrollToTop.hidden = trackerView.hidden || trackerScroller.scrollTop < 100;
+  scrollToTop.hidden = trackerView.hidden || getScrollTop() < 100;
 };
 trackerScroller.addEventListener("scroll", updateScrollToTop, { passive: true });
 new MutationObserver(updateScrollToTop).observe(trackerView, {
@@ -25,38 +53,42 @@ new MutationObserver(updateScrollToTop).observe(trackerView, {
 });
 scrollToTop.addEventListener("click", () => {
   trackerScroller.focus({ preventScroll: true });
-  trackerScroller.scrollTo({
-    top: 0,
+  scrollContentTo({
+    top: stickyHeader.offsetHeight,
     behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
   });
 });
 updateScrollToTop();
-let trackerTouchY = null;
-
-trackerScroller.addEventListener("touchstart", (event) => {
-  trackerTouchY = event.touches.length === 1 && event.target.closest("#projections-view")
-    ? event.touches[0].clientY
-    : null;
-}, { passive: true });
-
-trackerScroller.addEventListener("touchmove", (event) => {
-  if (trackerTouchY === null || event.touches.length !== 1) {
-    trackerTouchY = null;
-    return;
-  }
-  const nextY = event.touches[0].clientY;
-  const pullingDown = nextY > trackerTouchY;
-  trackerTouchY = nextY;
-  if (pullingDown && trackerScroller.scrollTop <= 0 && event.cancelable) {
-    event.preventDefault();
-  }
-}, { passive: false });
-
-for (const eventName of ["touchend", "touchcancel"]) {
-  trackerScroller.addEventListener(eventName, () => {
-    trackerTouchY = null;
-  }, { passive: true });
+// Installed iOS web apps can leave the fixed title's timeline stale after
+// rotation while the tabs keep animating. Drive both from the same position
+// there, and use the same fallback for browsers without scroll timelines.
+const standaloneHeader = matchMedia("(display-mode: standalone)").matches ||
+  navigator.standalone === true;
+if (standaloneHeader) watchStandaloneViewport();
+const nativeHeaderTimeline = !standaloneHeader && CSS.supports("animation-timeline: scroll()") &&
+  CSS.supports("timeline-scope: --content-scroll");
+siteMain.classList.toggle("use-scripted-header", !nativeHeaderTimeline);
+if (!nativeHeaderTimeline) {
+  const updateHeaderOffset = () => {
+    const offset = headerOffsets(getScrollTop(), {
+      header: stickyHeader.getBoundingClientRect().height,
+      tabs: document.querySelector(".view-toggle").getBoundingClientRect().height,
+    });
+    siteMain.style.setProperty("--header-offset", `${offset.header}px`);
+    siteMain.style.setProperty("--title-offset", `${offset.title}px`);
+  };
+  trackerScroller.addEventListener("scroll", updateHeaderOffset, { passive: true });
+  window.addEventListener("resize", updateHeaderOffset);
+  window.visualViewport?.addEventListener("resize", updateHeaderOffset);
+  updateHeaderOffset();
 }
+syncHeaderLayout({
+  main: siteMain,
+  header: stickyHeader,
+  tabs: document.querySelector(".view-toggle"),
+  scroller: trackerScroller,
+  nativeTimeline: nativeHeaderTimeline,
+});
 
 const loserCard = document.getElementById("loser-card");
 const loserName = document.getElementById("loser-name");
@@ -82,7 +114,6 @@ let historyRequest;
 let latestUpdateTime = "";
 const fixtures = { "week-10-2026": week10Fixture , "week-10-loser": week10LoserFixture, "week-10-pregame": week10PregameFixture, "week-10-injuries": week10InjuriesFixture };
 const selectedFixture = Object.hasOwn(fixtures, fixtureParam) ? fixtureParam : "week-10-2026";
-const events = mockMode ? null : new EventSource("/events");
 let hasResults = false;
 let activeStarters = {};
 let injuredStarters = {};
@@ -307,10 +338,12 @@ async function updateLoserHistory(username, season, week) {
   }
 }
 
-function setConnectionState(connected) {
+function setConnectionState(connected, unavailable = false) {
   connection.classList.toggle("is-connected", connected);
-  connection.classList.toggle("is-reconnecting", !connected);
-  const label = mockMode ? "Mock data preview" : connected ? "Connected" : "Reconnecting to live updates";
+  connection.classList.toggle("is-reconnecting", !connected && !unavailable);
+  connection.classList.toggle("is-unavailable", unavailable);
+  const label = mockMode ? "Mock data preview" : connected ? "Connected"
+    : unavailable ? "Connection unavailable" : "Reconnecting to live updates";
   connection.setAttribute("aria-label", latestUpdateTime
     ? `${label}. Latest update ${latestUpdateTime}`
     : label);
@@ -319,17 +352,8 @@ function setConnectionState(connected) {
     : label;
 }
 
-if (events) {
-  events.onopen = () => {
-    setConnectionState(true);
-  };
-
-  events.onerror = () => {
-    setConnectionState(false);
-  };
-}
-
 connection.addEventListener("click", () => {
+  connectionMeta.classList.remove("is-scroll-dismissed");
   const isOpen = connectionMeta.classList.toggle("is-open");
   connection.setAttribute("aria-expanded", String(isOpen));
 });
@@ -477,7 +501,7 @@ const handleEventMessage = (event) => {
       avatarSlot.setAttribute("aria-hidden", "true");
       const name = document.createElement("h3");
       name.className = "manager-name";
-      const teamName = mockMode ? "" : teamNames[username]?.trim();
+      const teamName = teamNames[username]?.trim();
       name.textContent = teamName || username;
       name.append(live);
 
@@ -545,10 +569,13 @@ const handleEventMessage = (event) => {
 
       const bar = document.createElement("div");
       bar.className = "bar-track";
-      bar.setAttribute("aria-hidden", "true");
       const fill = document.createElement("div");
       fill.className = "bar-fill";
       fill.style.width = `${value}%`;
+      const barSurface = document.createElement("span");
+      barSurface.className = "bar-surface";
+      barSurface.setAttribute("aria-hidden", "true");
+      fill.append(barSurface, percentage);
       bar.append(fill);
       const description = document.createElement("span");
       description.className = "visually-hidden";
@@ -575,16 +602,16 @@ const handleEventMessage = (event) => {
       }
       const managerHeader = document.createElement("div");
       managerHeader.className = "manager-header";
-      identity.append(percentage);
-      managerHeader.append(identity, projectedPoints);
-      probability.append(managerHeader, bar);
-      cell.append(probability, name);
-      if (!mockMode) {
-        const handle = document.createElement("span");
-        handle.className = "manager-username";
-        handle.textContent = `@${username}`;
-        cell.append(handle);
-      }
+      managerHeader.append(identity);
+      probability.append(managerHeader, bar, projectedPoints);
+      cell.append(probability);
+      const handle = document.createElement("span");
+      handle.className = "manager-username";
+      handle.textContent = `@${username}`;
+      const managerNames = document.createElement("div");
+      managerNames.className = "manager-names";
+      managerNames.append(name, handle);
+      identity.append(managerNames);
       if (remainingCount > 0) cell.append(remaining);
       managerMain.append(cell);
       const surface = document.createElement("div");
@@ -605,27 +632,23 @@ const handleEventMessage = (event) => {
     loserName.textContent = loserDecided ? entries[0][0] : "";
     loserLabel.textContent = loserDecided ? `Week ${update.week} Loser` : "";
     loserCard.hidden = !loserDecided;
-    connectionMeta.hidden = loserDecided;
     updateLoserHistory(loserDecided ? entries[0][0] : null, update.season, update.week);
     users.hidden = loserDecided;
     lineupNote.hidden = loserDecided || !entries.some(([username]) => incomplete[username] === true);
-    weekNumber.textContent = `Week ${update.week}`;
-    weekNumber.hidden = loserDecided;
     latestUpdateTime = created.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     hasResults = entries.length > 0;
     window.latestProjectionUpdate = update;
     document.dispatchEvent(new CustomEvent("projection-update", { detail: update }));
     results.hidden = !hasResults;
-    notice.hidden = hasResults;
-    notice.textContent = hasResults
-      ? ""
-      : "No probabilities available yet. Waiting for the next simulation…";
+    if (hasResults) notice.hidden = true;
+    if (!hasResults) {
+      showWaiting("waiting", "Waiting for simulation results…");
+    }
     setConnectionState(true);
   } catch {
-    notice.hidden = false;
-    notice.textContent = hasResults
-      ? "Could not read the latest update. Showing last received results."
-      : "Could not read the latest update. Waiting for valid simulation results…";
+    showWaiting("error", hasResults
+      ? "Update unavailable. Showing last received results."
+      : "Waiting for a valid simulation update…");
   }
 };
 
@@ -643,5 +666,26 @@ if (mockMode) {
   };
   loadFixture(selectedFixture);
 } else {
-  events.onmessage = handleEventMessage;
+  const liveConnection = createLiveConnection({
+    onMessage: handleEventMessage,
+    onStateChange(state) {
+      reconnectButton.hidden = state !== "unavailable";
+      setConnectionState(state === "connected", state === "unavailable");
+      if (state === "unavailable") {
+        showWaiting("unavailable", "Connection unavailable. Reconnect to try again.");
+      } else if (state === "connected") {
+        if (hasResults) notice.hidden = true;
+        else showWaiting("waiting", "Waiting for simulation results…");
+      } else if (!hasResults || !notice.hidden) {
+        showWaiting(state, state === "connecting"
+          ? "Connecting to live updates…" : "Reconnecting to live updates…");
+      }
+    },
+  });
+  reconnectButton.addEventListener("click", () => {
+    // Move focus off the button before it is hidden during the next attempt.
+    trackerScroller.focus({ preventScroll: true });
+    liveConnection.connect();
+  });
+  liveConnection.connect();
 }
