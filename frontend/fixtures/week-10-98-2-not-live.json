@@ -1,0 +1,53 @@
+{
+    "label": "Week 10, 2026 — 98% finished / 2% live",
+    "update": {
+        "team_names": {
+            "chinodechat": "Trojan Condoms 4 Your Dak",
+            "patrickfrith": "Pukalypso Pleasure Island"
+        },
+        "projections": {
+            "chinodechat": 98,
+            "patrickfrith": 2
+        },
+        "avatars": {
+            "chinodechat": "ed5478c9ef85624be1bc73939b38cb09",
+            "patrickfrith": "028eac5ce2e622bea5955c90bbf6dc3b"
+        },
+        "current_scores": {
+            "chinodechat": 78.4,
+            "patrickfrith": 76.8
+        },
+        "weekly_projections": {
+            "chinodechat": 78.4,
+            "patrickfrith": 85.6
+        },
+        "yet_to_play": {
+            "chinodechat": 0,
+            "patrickfrith": 0
+        },
+        "yet_to_play_positions": {
+            "chinodechat": [],
+            "patrickfrith": []
+        },
+        "active_starters": {
+            "chinodechat": {},
+            "patrickfrith": {"7547": 9.8}
+        },
+        "injured_starters": {},
+        "game_statuses": {
+            "DET": {"period": 5, "clock": "8:01", "state": "in", "status": "STATUS_IN_PROGRESS", "opponent": "CHI", "score": 21, "opponent_score": 21},
+            "CHI": {"period": 5, "clock": "8:01", "state": "in", "status": "STATUS_IN_PROGRESS", "opponent": "DET", "score": 21, "opponent_score": 21}
+        },
+        "game_completion": {
+            "DET": 0.99,
+            "CHI": 0.99
+        },
+        "created_at": "2026-11-13 04:19:31",
+        "week": 10,
+        "season": "2026",
+        "is_complete": false
+    },
+    "player_info": {
+        "7547": {"full_name": "Amon-Ra St. Brown", "position": "WR", "team": "DET"}
+    }
+}

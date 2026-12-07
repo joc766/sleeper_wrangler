@@ -1,12 +1,36 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
+import { createFixtureRegistry, getFixture } from "./fixture-registry.js";
 
-const fixtureNames = ["week-10-2026", "week-10-injuries", "week-10-pregame", "week-10-loser"];
-const fixtures = await Promise.all(fixtureNames.map(async (name) => [
-  name, JSON.parse(await readFile(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8")),
-]));
-const currentNames = fixtures[0][1].update.team_names;
+const fixtureFiles = (await readdir(new URL("./fixtures/", import.meta.url))).filter((name) => name.endsWith(".json"));
+const modules = Object.fromEntries(await Promise.all(fixtureFiles.map(async (name) => [
+  `./fixtures/${name}`, JSON.parse(await readFile(new URL(`./fixtures/${name}`, import.meta.url), "utf8")),
+])));
+const registry = createFixtureRegistry(modules);
+const fixtures = Object.entries(registry);
+const currentNames = registry["week-10-2026"].update.team_names;
+
+test("discovers tracker fixtures and excludes supporting JSON", () => {
+  assert.ok(registry["week-10-2026"]);
+  assert.ok(registry["week-10-injuries"]);
+  assert.equal(Object.hasOwn(registry, "loser-counts"), false);
+  const example = { update: {}, player_info: {} };
+  assert.deepEqual(createFixtureRegistry({
+    "./fixtures/new-example.json": example,
+    "./fixtures/support.json": [],
+    "./fixtures/null.json": null,
+    "./fixtures/incomplete.json": { update: {} },
+    "./fixtures/invalid.json": { update: [], player_info: {} },
+  }), { "new-example": example });
+});
+
+test("selects requested fixtures or falls back to the default", () => {
+  assert.equal(getFixture(registry, "week-10-injuries"), registry["week-10-injuries"]);
+  for (const key of [null, "", "missing", "loser-counts", "../secret", "toString", "__proto__"]) {
+    assert.equal(getFixture(registry, key), registry["week-10-2026"]);
+  }
+});
 
 test("all tracker fixtures use consistent real team names", () => {
   assert.equal(currentNames.patrickfrith, "Pukalypso Pleasure Island");
@@ -20,7 +44,7 @@ test("all tracker fixtures use consistent real team names", () => {
 });
 
 test("the default preview includes LIVE states for both longest team names", () => {
-  const fixture = fixtures[0][1];
+  const fixture = registry["week-10-2026"];
   for (const username of ["patrickfrith", "chinodechat"]) {
     const players = Object.keys(fixture.update.active_starters[username]);
     assert.ok(players.length > 0, username);

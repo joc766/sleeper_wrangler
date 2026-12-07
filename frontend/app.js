@@ -1,9 +1,6 @@
 "use strict";
 
-import week10Fixture from "./fixtures/week-10-2026.json";
-import week10LoserFixture from "./fixtures/week-10-loser.json";
-import week10PregameFixture from "./fixtures/week-10-pregame.json";
-import week10InjuriesFixture from "./fixtures/week-10-injuries.json";
+import { createFixtureRegistry, getFixture } from "./fixture-registry.js";
 import { fixtureParam, loadLossRecords, mockMode } from "./loss-records.js";
 import { getScrollTop, scrollContentTo } from "./scroll.js";
 import { createLiveConnection } from "./live-connection.js";
@@ -112,8 +109,6 @@ for (const element of [trackerView, loserCard]) {
 let historyKey = null;
 let historyRequest;
 let latestUpdateTime = "";
-const fixtures = { "week-10-2026": week10Fixture , "week-10-loser": week10LoserFixture, "week-10-pregame": week10PregameFixture, "week-10-injuries": week10InjuriesFixture };
-const selectedFixture = Object.hasOwn(fixtures, fixtureParam) ? fixtureParam : "week-10-2026";
 let hasResults = false;
 let activeStarters = {};
 let injuredStarters = {};
@@ -658,8 +653,10 @@ const handleEventMessage = (event) => {
 };
 
 if (mockMode) {
-  const loadFixture = (key) => {
-    const fixture = fixtures[key];
+  const fixtures = import.meta.env.DEV
+    ? createFixtureRegistry(import.meta.glob("./fixtures/*.json", { eager: true, import: "default" }))
+    : {};
+  const loadFixture = (fixture) => {
     playerInfo.clear();
     requestedPlayerInfo.clear();
     expandedRows.clear();
@@ -669,7 +666,7 @@ if (mockMode) {
     }
     handleEventMessage({ data: JSON.stringify(fixture.update) });
   };
-  loadFixture(selectedFixture);
+  loadFixture(getFixture(fixtures, fixtureParam));
 } else {
   const liveConnection = createLiveConnection({
     onMessage: handleEventMessage,
