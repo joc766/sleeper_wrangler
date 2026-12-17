@@ -15,6 +15,26 @@ Set `AVATAR_SOURCE=user` in the server environment and restart the server
 to use profile avatars instead. Switching modes does not require another
 sync or projection run.
 
+### Matchup refreshes and timestamps
+
+Both the league loader and live simulations import each week from one fresh
+Sleeper response in a single transaction. Commissioner edits move existing
+roster rows to their new matchup without changing their IDs or player references.
+Old matchup records are retained, but their stored JSON is not replayed as
+current assignments. Rosters moved to a bye have their old weekly participation
+and player rows removed, matching the existing behavior of excluding byes.
+Incomplete or duplicate-roster responses are rejected without changing the week.
+
+Migration 015 adds UTC `CreatedAt` and `UpdatedAt` timestamps to `Matchup` and
+`MatchupRoster`. Database triggers stamp new rows and advance `UpdatedAt` only
+when stored data changes, not on identical polling updates. Existing timestamps
+remain NULL because their original dates are unknown; subsequent changes set
+`UpdatedAt` without inventing a creation date. These fields describe local
+database activity, not when a commissioner made an edit in Sleeper.
+
+Apply the migration with `goose up` before deploying. This fix does not disable
+playoff simulations; an intentional playoff cutoff is a separate change.
+
 ## Database migrations
 
 The schema is managed by [Goose](https://github.com/pressly/goose) SQL migrations

@@ -6,11 +6,7 @@ from datetime import date, timedelta
 from sleeper_wrangler.connect import sleeper_connect
 from sleeper_wrangler.db.league import select_leagueid_from_season
 from sleeper_wrangler.espn_api import get_game_statuses
-from sleeper_wrangler.loaders import (
-    load_matchup_players,
-    load_matchup_rosters,
-    load_matchups,
-)
+from sleeper_wrangler.loaders import load_week_matchups
 from sleeper_wrangler.sleeper_api import get_nfl_state
 
 from .calc_loser_probs import SimulationMode, calc_loser_data
@@ -41,12 +37,7 @@ def main():
 
     league_id = select_leagueid_from_season(conn, season)
 
-    # timeit(load_matchups)(conn, league_id, week)
-    # timeit(load_matchup_rosters)(conn, league_id, week)
-    # timeit(load_matchup_players)(conn, league_id, week)
-    load_matchups(conn, league_id, week)
-    load_matchup_rosters(conn, league_id, week)
-    load_matchup_players(conn, league_id, week)
+    load_week_matchups(conn, league_id, week)
 
     # load_projections should be a cron job, doesn't need to run every time we simulate
     # load_projections(conn, league_id, week)

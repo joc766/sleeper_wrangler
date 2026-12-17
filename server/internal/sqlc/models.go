@@ -77,6 +77,8 @@ type Matchup struct {
 	Playoffround sql.NullInt64
 	Isplayoff    sql.NullInt64
 	Jsondata     sql.NullString
+	CreatedAt    sql.NullString
+	UpdatedAt    sql.NullString
 }
 
 type Matchuproster struct {
@@ -91,6 +93,8 @@ type Matchuproster struct {
 	Projectedpoints sql.NullFloat64
 	Iswinner        sql.NullInt64
 	Jsondata        sql.NullString
+	CreatedAt       sql.NullString
+	UpdatedAt       sql.NullString
 }
 
 type Matchuprosterplayer struct {

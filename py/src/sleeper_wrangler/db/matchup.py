@@ -1,6 +1,8 @@
 import sqlite3
 from typing import NamedTuple
 
+from .transaction import transaction
+
 
 class InsertMatchupParms(NamedTuple):
     LeagueID: str
@@ -59,7 +61,7 @@ def insert_matchups(conn: sqlite3.Connection, data: list[InsertMatchupParms]):
             PlayoffRound = excluded.PlayoffRound,
             JSONData = excluded.JSONData;
     """
-    with conn:
+    with transaction(conn):
         conn.executemany(matchup_qry, data)
 
 
@@ -78,8 +80,7 @@ def select_matchup_rosters(conn: sqlite3.Connection, league_id: str, week: int):
     matchup_roster_qry = """
         SELECT MatchupRosterID, JSONData FROM MatchupRoster WHERE LeagueID = ? AND Week = ?;
     """
-    with conn:
-        return conn.execute(matchup_roster_qry, (league_id, week)).fetchall()
+    return conn.execute(matchup_roster_qry, (league_id, week)).fetchall()
 
 
 def insert_matchup_rosters(
@@ -88,15 +89,16 @@ def insert_matchup_rosters(
     matchup_roster_qry = """
         INSERT INTO MatchupRoster (MatchupID, RosterID, RosterCode, LeagueID, Season, Week, Points, IsWinner, JSONData)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (MatchupID, RosterCode)
+        ON CONFLICT (LeagueID, Season, Week, RosterCode)
         DO UPDATE SET
+            MatchupID = excluded.MatchupID,
             RosterID = excluded.RosterID,
             Points = excluded.Points,
             IsWinner = excluded.IsWinner,
             JSONData = excluded.JSONData;
 
     """
-    with conn:
+    with transaction(conn):
         conn.executemany(matchup_roster_qry, data)
 
 
@@ -107,7 +109,7 @@ def refresh_mr_players(
     if len(mr_players) == 0:
         return
 
-    with conn:
+    with transaction(conn):
         conn.execute("""
                     CREATE TEMP TABLE IF NOT EXISTS refreshed_players (
                         matchup_roster_id INTEGER,

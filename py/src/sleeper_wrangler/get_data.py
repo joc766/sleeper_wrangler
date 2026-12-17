@@ -18,8 +18,7 @@ from sleeper_wrangler.loaders import (
     # load_league,
     load_rosters,
 )
-from sleeper_wrangler.loaders.matchup_players import load_matchup_players
-from sleeper_wrangler.loaders.matchups import load_matchup_rosters, load_matchups
+from sleeper_wrangler.loaders.matchups import load_week_matchups
 from sleeper_wrangler.loaders.players import load_players_data
 from sleeper_wrangler.loaders.users import load_league_users
 from sleeper_wrangler.sleeper_api import (
@@ -93,9 +92,7 @@ def main():
 
                     for i in range(start_week, end_week + 1):
                         print(f"Loading week: {i}")
-                        load_matchups(conn, curr_league_id, i)
-                        load_matchup_rosters(conn, curr_league_id, i)
-                        load_matchup_players(conn, curr_league_id, i)
+                        load_week_matchups(conn, curr_league_id, i)
                         # time.sleep(0.5)
 
                     # Calculate and insert weekly stats
