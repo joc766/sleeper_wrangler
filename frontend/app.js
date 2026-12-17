@@ -378,6 +378,24 @@ const handleEventMessage = (event) => {
       throw new Error("Expected projection response");
     }
 
+    if (update.is_playoff !== undefined && typeof update.is_playoff !== "boolean") {
+      throw new Error("Invalid playoff status");
+    }
+    if (update.is_playoff === true) {
+      if (!Number.isInteger(update.week) || update.week < 1 || !/^\d{4}$/.test(String(update.season))) {
+        throw new Error("Invalid playoff week");
+      }
+      // A status-only event must not render the last regular-season loser.
+      hasResults = false;
+      latestUpdateTime = "";
+      results.hidden = true;
+      notice.hidden = true;
+      window.latestTrackerStatus = update;
+      document.dispatchEvent(new CustomEvent("tracker-status", { detail: update }));
+      setConnectionState(true);
+      return;
+    }
+
     if (
       update.projections === null ||
       typeof update.projections !== "object" ||
@@ -638,6 +656,8 @@ const handleEventMessage = (event) => {
     latestUpdateTime = created.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     hasResults = entries.length > 0;
     window.latestProjectionUpdate = update;
+    window.latestTrackerStatus = update;
+    document.dispatchEvent(new CustomEvent("tracker-status", { detail: update }));
     document.dispatchEvent(new CustomEvent("projection-update", { detail: update }));
     results.hidden = !hasResults;
     if (hasResults) notice.hidden = true;

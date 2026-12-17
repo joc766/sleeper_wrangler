@@ -19,6 +19,7 @@ type Update struct {
 	Week               int                             `json:"week"`
 	Season             string                          `json:"season"`
 	IsComplete         bool                            `json:"is_complete"`
+	IsPlayoff          bool                            `json:"is_playoff"`
 }
 
 type Hub struct {

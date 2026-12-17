@@ -1,8 +1,9 @@
 // Preserve the collapse stage, or the distance into the data once collapsed.
 export function remapHeaderScroll(top, previous, next) {
   top = Math.max(0, top);
+  if (top === 0) return 0;
   if (top >= previous.header) return next.header + top - previous.header;
-  if (top <= previous.tabs) return top / previous.tabs * next.tabs;
+  if (previous.tabs > 0 && top <= previous.tabs) return top / previous.tabs * next.tabs;
   return next.tabs + (top - previous.tabs) / (previous.header - previous.tabs)
     * (next.header - next.tabs);
 }

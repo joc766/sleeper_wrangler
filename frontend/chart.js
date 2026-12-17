@@ -2,6 +2,7 @@ import Chart, { Tooltip } from "chart.js/auto";
 import { color, toFont } from "chart.js/helpers";
 import { loadLossRecords } from "./loss-records.js";
 import { getScrollTop, scrollContentTo } from "./scroll.js";
+import { applyTrackerAvailability, trackerViewState } from "./tracker-availability.js";
 
 Tooltip.positioners.segmentEdge = function (items) {
   const segment = items[0]?.element;
@@ -30,6 +31,7 @@ let currentWeekKey = null;
 let historyViewActive = false;
 let trackerScrollTop = 0;
 let chartScrollTop = 0;
+let isPlayoff = false;
 const seasonColors = Array.from({ length: 6 }, (_, index) => `--chart-bar-${index + 1}`);
 
 function chartTheme() {
@@ -388,6 +390,7 @@ const projectionsToggle = document.getElementById("projections-toggle");
 const historyToggle = document.getElementById("history-toggle");
 
 function switchView(showHistory) {
+  showHistory = trackerViewState(isPlayoff, showHistory).showHistory;
   const wasHistoryActive = historyViewActive;
   if (showHistory !== wasHistoryActive) {
     if (wasHistoryActive) chartScrollTop = getScrollTop();
@@ -428,7 +431,29 @@ function switchView(showHistory) {
 projectionsToggle.addEventListener("click", () => switchView(false));
 historyToggle.addEventListener("click", () => switchView(true));
 
+function handleTrackerStatus(status) {
+  isPlayoff = status.is_playoff === true;
+  const tabs = document.querySelector(".view-toggle");
+  const content = document.querySelector(".view-content");
+  const moveFocus = isPlayoff && (
+    tabs.contains(document.activeElement) ||
+    document.getElementById("projections-view").contains(document.activeElement)
+  );
+  applyTrackerAvailability({
+    main: document.querySelector("main"), tabs, trackerToggle: projectionsToggle, content,
+  }, isPlayoff);
+  if (isPlayoff) {
+    handleProjectionUpdate(status);
+    switchView(true);
+    if (moveFocus) content.focus({ preventScroll: true });
+  }
+}
+
+document.addEventListener("tracker-status", (event) => handleTrackerStatus(event.detail));
+if (window.latestTrackerStatus) handleTrackerStatus(window.latestTrackerStatus);
+
 document.addEventListener("keydown", (event) => {
+  if (isPlayoff) return;
   if (document.querySelector("dialog[open]")) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;

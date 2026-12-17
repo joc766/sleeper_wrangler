@@ -32,8 +32,21 @@ remain NULL because their original dates are unknown; subsequent changes set
 `UpdatedAt` without inventing a creation date. These fields describe local
 database activity, not when a commissioner made an edit in Sleeper.
 
-Apply the migration with `goose up` before deploying. This fix does not disable
-playoff simulations; an intentional playoff cutoff is a separate change.
+Apply the migration with `goose up` before deploying.
+
+### Playoff cutoff
+
+Loser simulations stop when Sleeper's current `display_week` reaches the league's
+`settings.playoff_week_start` (a value of 0 means no playoffs). Both the server
+updater and the `loser-probs` CLI enforce this. The general league loader can
+still import playoff matchups.
+
+During playoff weeks, `/events` sends current-season/week status with
+`is_playoff: true` instead of replaying a saved regular-season loser. The UI
+shows only the historical chart and hides the entire tab selector. Live status
+checks continue so an already-open page can switch when playoffs start.
+`/loserCounts` uses the current week during playoffs and does not require a
+saved simulation. Existing historical playoff-count configuration is unchanged.
 
 ## Database migrations
 

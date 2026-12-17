@@ -26,6 +26,25 @@ func (q *Queries) GetLeagueIDBySeason(ctx context.Context, season string) (strin
 	return leagueid, err
 }
 
+const getLeaguePlayoffStart = `-- name: GetLeaguePlayoffStart :one
+SELECT CAST(l.JSONData ->> '$.settings.playoff_week_start' AS INTEGER) AS playoff_start
+FROM MasterLeague ml
+JOIN League l ON ml.MasterLeagueID = l.MasterLeagueID
+WHERE ml.MasterLeagueID = ? AND l.Season = ?
+`
+
+type GetLeaguePlayoffStartParams struct {
+	Masterleagueid int64
+	Season         string
+}
+
+func (q *Queries) GetLeaguePlayoffStart(ctx context.Context, arg GetLeaguePlayoffStartParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getLeaguePlayoffStart, arg.Masterleagueid, arg.Season)
+	var playoff_start int64
+	err := row.Scan(&playoff_start)
+	return playoff_start, err
+}
+
 const getLeagueScoringSettings = `-- name: GetLeagueScoringSettings :one
 SELECT
   ScoringSettings

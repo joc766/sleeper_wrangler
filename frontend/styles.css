@@ -102,6 +102,10 @@ main {
     background: var(--page);
 }
 
+main[data-tracker-disabled="true"] {
+    --tab-switcher-height: 0px;
+}
+
 .view-content {
     min-height: 0;
     overflow: auto;

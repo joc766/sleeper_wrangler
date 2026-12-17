@@ -35,15 +35,38 @@ func runPythonLoserSimulation(ctx context.Context) (hub.Update, error) {
 	return update, nil
 }
 
-func RunUpdater(ctx context.Context, database *sql.DB, queries *sqlc.Queries, updates chan hub.Update, projectionPollInterval time.Duration) {
+func RunUpdater(ctx context.Context, database *sql.DB, queries *sqlc.Queries, updates chan hub.Update, projectionPollInterval time.Duration, masterLeagueID int) {
 	nextProjectionCheck := time.Time{}
+	poll := time.NewTimer(0)
+	defer poll.Stop()
 	for {
+		select {
+		case <-poll.C:
+		case <-ctx.Done():
+			return
+		}
+		// Pace failures and intentionally skipped playoff weeks too.
+		poll.Reset(time.Minute)
 		if ctx.Err() != nil {
 			return
 		}
 		nflState, err := GetNFLState(ctx)
 		if err != nil {
 			log.Printf("Error checking NFL State: %v", err)
+			continue
+		}
+		status, err := GetTrackerStatus(ctx, queries, masterLeagueID, nflState)
+		if err != nil {
+			log.Printf("Error checking tracker status: %v", err)
+			continue
+		}
+		if status.IsPlayoff {
+			// Publish current availability even though there are no new simulations.
+			select {
+			case updates <- hub.Update{Season: status.Season, Week: status.Week, IsPlayoff: true}:
+			case <-ctx.Done():
+				return
+			}
 			continue
 		}
 		gameStatusChanged, err := CheckNewGameStatus(ctx, queries, nflState.SeasonStartDate, nflState.Week)
@@ -76,12 +99,6 @@ func RunUpdater(ctx context.Context, database *sql.DB, queries *sqlc.Queries, up
 					return
 				}
 			}
-		}
-
-		select {
-		case <-time.After(time.Minute):
-		case <-ctx.Done():
-			return
 		}
 	}
 }

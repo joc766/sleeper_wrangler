@@ -25,7 +25,7 @@ import (
 )
 
 func (cfg AppConfig) writeEvent(ctx context.Context, w io.Writer, update hub.Update) error {
-	if cfg.AvatarSource == "roster" {
+	if cfg.AvatarSource == "roster" && !update.IsPlayoff {
 		rows, err := cfg.Database.QueryContext(ctx, `
 			SELECT u.UserName, r.TeamAvatar FROM Roster r JOIN User u ON r.UserID = u.UserID
 			WHERE r.LeagueID = (
@@ -61,6 +61,18 @@ func (cfg AppConfig) writeEvent(ctx context.Context, w io.Writer, update hub.Upd
 	return err
 }
 
+func (cfg AppConfig) currentTrackerStatus(ctx context.Context) (updater.TrackerStatus, error) {
+	fetchState := cfg.FetchNFLState
+	if fetchState == nil {
+		fetchState = updater.GetNFLState
+	}
+	state, err := fetchState(ctx)
+	if err != nil {
+		return updater.TrackerStatus{}, err
+	}
+	return updater.GetTrackerStatus(ctx, cfg.Queries, cfg.MasterLeagueID, state)
+}
+
 func (cfg AppConfig) handleEvents(ctx context.Context, h *hub.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)
@@ -69,6 +81,12 @@ func (cfg AppConfig) handleEvents(ctx context.Context, h *hub.Hub) http.HandlerF
 			return
 		}
 
+		status, err := cfg.currentTrackerStatus(r.Context())
+		if err != nil {
+			log.Printf("unable to read current tracker status: %v", err)
+			http.Error(w, "unable to read current tracker status", http.StatusServiceUnavailable)
+			return
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")
@@ -88,7 +106,17 @@ func (cfg AppConfig) handleEvents(ctx context.Context, h *hub.Hub) http.HandlerF
 			}
 		}()
 
-		row, sqlErr := cfg.Queries.GetLatestProjection(r.Context())
+		var row sqlc.GetLatestProjectionRow
+		sqlErr := sql.ErrNoRows
+		if status.IsPlayoff {
+			if err := cfg.writeEvent(r.Context(), w, hub.Update{
+				Season: status.Season, Week: status.Week, IsPlayoff: true,
+			}); err != nil {
+				return
+			}
+		} else {
+			row, sqlErr = cfg.Queries.GetLatestProjection(r.Context())
+		}
 		if sqlErr != nil && !errors.Is(sqlErr, sql.ErrNoRows) {
 			http.Error(w, "error getting latest update", http.StatusInternalServerError)
 			return
@@ -125,7 +153,7 @@ func (cfg AppConfig) handleEvents(ctx context.Context, h *hub.Hub) http.HandlerF
 				http.Error(w, "unable to write initial event", http.StatusInternalServerError)
 				return
 			}
-		} else {
+		} else if !status.IsPlayoff {
 			if _, err := fmt.Fprint(w, ": connected; waiting for simulation\n\n"); err != nil {
 				return
 			}
@@ -141,6 +169,25 @@ func (cfg AppConfig) handleEvents(ctx context.Context, h *hub.Hub) http.HandlerF
 			case update, ok := <-subscriber:
 				if !ok {
 					return
+				}
+				if update.IsPlayoff {
+					status = updater.TrackerStatus{
+						Season: update.Season, Week: update.Week, IsPlayoff: true,
+					}
+					if err := cfg.writeEvent(r.Context(), w, update); err != nil {
+						return
+					}
+					flusher.Flush()
+					continue
+				}
+				if status.IsPlayoff {
+					// A regular-season simulation may have been in flight at
+					// rollover. Do not let it reopen an already-disabled tracker.
+					current, err := cfg.currentTrackerStatus(r.Context())
+					if err != nil || current.IsPlayoff {
+						continue
+					}
+					status = current
 				}
 				// TODO: get rid of this call; we only need to parse isComplete from the game status
 				weekStatus, err := updater.GetWeekStatus(r.Context(), cfg.Queries)
@@ -165,7 +212,17 @@ func (cfg AppConfig) handleGetLoserData(ctx context.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// TODO: need a stable default to fall back to if there's no current data in /LoserProjections (although it will likely fix itself quickly)
 		// TODO: this call is probably unnecessary, the frontend should be handling if the week is complete or not and sending that information
-		weekStatus, err := updater.GetWeekStatus(r.Context(), cfg.Queries)
+		current, err := cfg.currentTrackerStatus(r.Context())
+		if err != nil {
+			http.Error(w, "unable to read current tracker status", http.StatusServiceUnavailable)
+			return
+		}
+		weekStatus := updater.WeekStatus{
+			Season: current.Season, Week: int64(current.Week),
+		}
+		if !current.IsPlayoff {
+			weekStatus, err = updater.GetWeekStatus(r.Context(), cfg.Queries)
+		}
 		if err != nil {
 			http.Error(w, "unable to read stored game statuses", http.StatusInternalServerError)
 			return
@@ -264,6 +321,7 @@ func openDatabase() (*sql.DB, error) {
 }
 
 type AppConfig struct {
+	FetchNFLState          func(context.Context) (updater.NFLState, error)
 	ProjectionPollInterval time.Duration
 	AvatarSource           string
 	FrontendDir            string
@@ -369,7 +427,7 @@ func run() error {
 		subscriberHub.Run(ctx)
 	})
 	workers.Go(func() {
-		updater.RunUpdater(ctx, cfg.Database, cfg.Queries, subscriberHub.Updates, cfg.ProjectionPollInterval)
+		updater.RunUpdater(ctx, cfg.Database, cfg.Queries, subscriberHub.Updates, cfg.ProjectionPollInterval, cfg.MasterLeagueID)
 	})
 
 	mux := http.NewServeMux()

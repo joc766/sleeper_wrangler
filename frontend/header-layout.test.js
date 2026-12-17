@@ -49,3 +49,10 @@ test("native overscroll never pulls either header piece beyond its limits", () =
   assert.deepEqual(headerOffsets(-20, portrait), { header: 0, title: 0 });
   assert.deepEqual(headerOffsets(1000, portrait), { header: 124, title: 92 });
 });
+
+test("a hidden tab area maps scroll positions without dividing by zero", () => {
+  const chartOnly = { header: 45, tabs: 0 };
+  assert.equal(remapHeaderScroll(0, chartOnly, landscape), 0);
+  assert.equal(remapHeaderScroll(16, landscape, chartOnly), 0);
+  assert.ok(Number.isFinite(remapHeaderScroll(20, chartOnly, landscape)));
+});

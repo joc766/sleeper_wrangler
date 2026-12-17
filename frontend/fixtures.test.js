@@ -37,10 +37,19 @@ test("all tracker fixtures use consistent real team names", () => {
   assert.equal(currentNames.chinodechat, "Trojan Condoms 4 Your Dak");
   assert.equal(currentNames.sammyteeg, "Nico’s in Paris (of troy)");
   for (const [name, fixture] of fixtures) {
+    if (fixture.update.is_playoff === true) continue;
     for (const username of Object.keys(fixture.update.projections)) {
       assert.equal(fixture.update.team_names[username], currentNames[username], `${name}: ${username}`);
     }
   }
+});
+
+test("playoff preview is status-only, without a saved simulation", () => {
+  const update = registry.playoffs.update;
+  assert.equal(update.is_playoff, true);
+  assert.equal(update.week, 15);
+  assert.equal(update.projections, undefined);
+  assert.equal(update.created_at, undefined);
 });
 
 test("the default preview includes LIVE states for both longest team names", () => {

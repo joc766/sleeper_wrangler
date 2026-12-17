@@ -4,7 +4,10 @@ import time
 from datetime import date, timedelta
 
 from sleeper_wrangler.connect import sleeper_connect
-from sleeper_wrangler.db.league import select_leagueid_from_season
+from sleeper_wrangler.db.league import (
+    select_league_json_settings,
+    select_leagueid_from_season,
+)
 from sleeper_wrangler.espn_api import get_game_statuses
 from sleeper_wrangler.loaders import load_week_matchups
 from sleeper_wrangler.sleeper_api import get_nfl_state
@@ -36,6 +39,10 @@ def main():
     conn = sleeper_connect()
 
     league_id = select_leagueid_from_season(conn, season)
+    playoff_start = select_league_json_settings(conn, league_id)["playoff_week_start"]
+    if playoff_start > 0 and week >= playoff_start:
+        conn.close()
+        raise SystemExit("Loser calculations are disabled during league playoffs.")
 
     load_week_matchups(conn, league_id, week)
 
